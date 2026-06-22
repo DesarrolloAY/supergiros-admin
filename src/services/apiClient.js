@@ -1,8 +1,9 @@
+// src/services/apiClient.js
 import axios from 'axios';
 
+// src/services/apiClient.js
 const apiClient = axios.create({
-  // Usa la URL que te dio minikube (siempre verifica que la terminal esté abierta)
-  baseURL: 'http://127.0.0.1:55669', 
+  baseURL: 'http://127.0.0.1:54415', // Usa el puerto que te dio el túnel
   headers: {
     'Content-Type': 'application/json',
   }

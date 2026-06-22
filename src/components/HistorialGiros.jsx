@@ -1,20 +1,57 @@
 // src/components/HistorialGiros.jsx
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import apiClient from '../services/apiClient';
 
 export default function HistorialGiros() {
-  // Datos simulados (Mock Data) que luego vendrán de SQL Server
-  const girosSimulados = [
-    { id: "SG-1001", remitente: "Juan Pérez", destinatario: "María Condori", monto: 450.00, destino: "Cusco Central", estado: "Pendiente", fecha: "2026-06-18" },
-    { id: "SG-1002", remitente: "Arely Mollo", destinatario: "Luis Mollo", monto: 1200.00, destino: "Lima Norte", estado: "Cobrado", fecha: "2026-06-17" },
-    { id: "SG-1003", remitente: "Carlos Ttito", destinatario: "Ana Quispe", monto: 150.00, destino: "Wanchaq", estado: "Pendiente", fecha: "2026-06-15" },
-    { id: "SG-1004", remitente: "Lucía Huamán", destinatario: "Pedro Mamani", monto: 800.00, destino: "Santiago", estado: "Cobrado", fecha: "2026-06-14" },
-  ];
-
+  const [giros, setGiros] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [busqueda, setBusqueda] = useState('');
   const [filtroEstado, setFiltroEstado] = useState('Todos');
 
+  // 🔴 NUEVO: Conexión real al backend usando tu apiClient
+  useEffect(() => {
+    const fetchHistorial = async () => {
+      try {
+        // Asegúrate de que esta línea esté en tu HistorialGiros.jsx
+        const response = await apiClient.get('/api/Transaction');
+
+        // Y esta para leer los datos (ya que ahora el controlador devuelve un objeto con { data: ... })
+        const transaccionesReales = response.data.data || [];
+
+        // Mapeamos las propiedades del backend a lo que la tabla visual espera
+        const girosMapeados = transaccionesReales.map(t => {
+          // Extraer la fecha del Timestamp de Google Protobuf
+          let fechaFormat = 'N/A';
+          if (t.fechaRealizacion) {
+            fechaFormat = new Date(t.fechaRealizacion).toLocaleDateString();
+          }
+
+          return {
+            id: `SG-${t.id}`,
+            // Como tu proto tiene AccountId y Descripcion, los usamos para la tabla por ahora
+            remitente: t.descripcion || `Cuenta ${t.accountId}`, 
+            destinatario: "Cliente Final", 
+            monto: t.monto,
+            destino: t.sede || 'No definida',
+            // Mapeamos el enum TransactionPhase (0 = Registrado/Pendiente, 1 = Pagado/Cobrado)
+            estado: (t.fase === 'FASE_REGISTRADO' || t.fase === 0) ? 'Pendiente' : 'Cobrado',
+            fecha: fechaFormat
+          };
+        });
+
+        setGiros(girosMapeados);
+      } catch (error) {
+        console.error("Error obteniendo el historial:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchHistorial();
+  }, []);
+
   // Lógica de filtrado en tiempo real
-  const girosFiltrados = girosSimulados.filter(giro => {
+  const girosFiltrados = giros.filter(giro => {
     const coincideBusqueda = giro.remitente.toLowerCase().includes(busqueda.toLowerCase()) || 
                              giro.destinatario.toLowerCase().includes(busqueda.toLowerCase()) ||
                              giro.id.toLowerCase().includes(busqueda.toLowerCase());
@@ -38,7 +75,7 @@ export default function HistorialGiros() {
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
             placeholder="Buscar por código, remitente o destinatario..."
-            className="w-full pl-12 pr-4 py-2.5 rounded-xl border border-blue-100 bg-white focus:ring-2 focus:ring-sg-tertiary outline-none transition-all text-sm"
+            className="w-full pl-12 pr-4 py-2.5 rounded-xl border border-blue-100 bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all text-sm"
           />
         </div>
 
@@ -50,8 +87,8 @@ export default function HistorialGiros() {
               onClick={() => setFiltroEstado(estado)}
               className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
                 filtroEstado === estado 
-                  ? 'bg-gradient-to-r from-sg-primary to-sg-secondary text-white shadow-md' 
-                  : 'text-gray-500 hover:text-sg-primary hover:bg-gray-50'
+                  ? 'bg-blue-600 text-white shadow-md' 
+                  : 'text-gray-500 hover:text-blue-600 hover:bg-gray-50'
               }`}
             >
               {estado === 'Todos' ? '🌍 Todos' : estado === 'Pendiente' ? '⏳ Pendientes' : '✅ Cobrados'}
@@ -65,7 +102,7 @@ export default function HistorialGiros() {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-gradient-to-r from-sg-primary/5 to-sg-secondary/5 text-sg-primary border-b border-gray-100">
+              <tr className="bg-gray-50 text-blue-800 border-b border-gray-100">
                 <th className="p-4 text-xs font-extrabold uppercase tracking-wider">Código</th>
                 <th className="p-4 text-xs font-extrabold uppercase tracking-wider">Fecha</th>
                 <th className="p-4 text-xs font-extrabold uppercase tracking-wider">Remitente</th>
@@ -76,15 +113,21 @@ export default function HistorialGiros() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50 text-sm">
-              {girosFiltrados.length > 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan="7" className="p-8 text-center text-blue-600 font-medium animate-pulse">
+                    Cargando transacciones desde el servidor...
+                  </td>
+                </tr>
+              ) : girosFiltrados.length > 0 ? (
                 girosFiltrados.map((giro) => (
-                  <tr key={giro.id} className="hover:bg-blue-50/30 transition-colors">
-                    <td className="p-4 font-bold text-sg-secondary">{giro.id}</td>
+                  <tr key={giro.id} className="hover:bg-blue-50/50 transition-colors">
+                    <td className="p-4 font-bold text-blue-700">{giro.id}</td>
                     <td className="p-4 text-gray-500">{giro.fecha}</td>
-                    <td className="p-4 font-medium text-sg-dark">{giro.remitente}</td>
-                    <td className="p-4 font-medium text-sg-dark">{giro.destinatario}</td>
+                    <td className="p-4 font-medium text-gray-800">{giro.remitente}</td>
+                    <td className="p-4 font-medium text-gray-800">{giro.destinatario}</td>
                     <td className="p-4 text-gray-600 font-medium">{giro.destino}</td>
-                    <td className="p-4 font-bold text-sg-primary">S/. {giro.monto.toFixed(2)}</td>
+                    <td className="p-4 font-bold text-green-600">S/. {giro.monto.toFixed(2)}</td>
                     <td className="p-4 text-center">
                       <span className={`px-3 py-1 rounded-full text-xs font-bold ${
                         giro.estado === 'Pendiente' 
@@ -99,7 +142,7 @@ export default function HistorialGiros() {
               ) : (
                 <tr>
                   <td colSpan="7" className="p-8 text-center text-gray-400 font-medium">
-                    ❌ No se encontraron giros con los filtros seleccionados.
+                    ❌ No se encontraron giros registrados.
                   </td>
                 </tr>
               )}
